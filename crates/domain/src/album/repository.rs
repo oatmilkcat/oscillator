@@ -1,11 +1,53 @@
 use std::ops::Deref;
 
+use const_format::formatcp;
+
 use db::Connection;
 
 use super::models::AlbumModel;
 use crate::{DbResult, album::models::InsertAlbumModel};
 
-#[derive(Debug)]
+const ALBUM_SELECTS: &str = r#"
+    albums.id,
+    albums.created_at,
+    albums.created_by,
+    albums.updated_at,
+    albums.updated_by,
+    albums.album_type,
+    albums.title,
+    albums.release_date
+"#;
+
+const ALBUM_SELECTS_WITH_IMAGES: &str = formatcp!(
+    r#"
+    {ALBUM_SELECTS},
+    COALESCE(
+        JSON_AGG(images.*) FILTER (WHERE images.id IS NOT NULL),
+        '[]'
+    )::jsonb AS images
+    "#
+);
+
+const ALBUM_ARTISTS_SELECT: &str = formatcp!(
+    r#"
+    COALESCE(
+        JSON_AGG(artists.*) FILTER (WHERE artists.id IS NOT NULL),
+        '[]'
+    )::jsonb AS artists
+    "#
+);
+
+const ALBUM_IMAGES_JOIN: &str = r#"
+    LEFT OUTER JOIN album_images ON album_images.album_id = albums.id
+    LEFT OUTER JOIN images ON images.id = album_images.image_id
+"#;
+
+const ALBUM_ARTISTS_JOIN: &str = r#"
+    LEFT OUTER JOIN artist_albums ON artist_albums.album_id = albums.id
+    LEFT OUTER JOIN artists ON artists.id = artist_albums.artist_id
+"#;
+
+#[derive(Debug, Clone)]
 pub struct AlbumRepo<'a> {
     conn: &'a Connection,
 }
@@ -16,20 +58,50 @@ impl<'a> AlbumRepo<'a> {
     }
 
     pub async fn get_by_id(&self, id: &str) -> DbResult<Option<AlbumModel>> {
-        let maybe_album = sqlx::query_as::<_, AlbumModel>(
+        const QUERY: &str = formatcp!(
             r#"
-                SELECT albums.* 
-                FROM albums 
-                    LEFT OUTER JOIN album_images ON album_images.album_id = albums.id
-                    LEFT OUTER JOIN images ON images.id = album_images.image_id
-                WHERE albums.id = $1;
-            "#,
-        )
-        .bind(id)
-        .fetch_optional(self.conn.deref())
-        .await?;
+                SELECT
+                    {ALBUM_SELECTS_WITH_IMAGES},
+                    {ALBUM_ARTISTS_SELECT}
+                FROM albums
+                    {ALBUM_IMAGES_JOIN}
+                    {ALBUM_ARTISTS_JOIN}
+                WHERE albums.id = $1
+                GROUP BY albums.id
+                LIMIT 1;
+            "#
+        );
+
+        let maybe_album = sqlx::query_as::<_, AlbumModel>(QUERY)
+            .bind(id)
+            .fetch_optional(self.conn.deref())
+            .await?;
 
         Ok(maybe_album)
+    }
+
+    pub async fn get_by_artist_id(&self, artist_id: &str) -> DbResult<Vec<AlbumModel>> {
+        const QUERY: &str = formatcp!(
+            r#"
+                SELECT
+                    {ALBUM_SELECTS_WITH_IMAGES},
+                    {ALBUM_ARTISTS_SELECT}
+                FROM artist_albums
+                    LEFT JOIN albums ON albums.id = artist_albums.album_id
+                    {ALBUM_IMAGES_JOIN}
+                    {ALBUM_ARTISTS_JOIN}
+                WHERE artist_albums.artist_id = $1
+                GROUP BY albums.id
+                LIMIT 50
+            "#
+        );
+
+        let maybe_albums = sqlx::query_as::<_, AlbumModel>(QUERY)
+            .bind(artist_id)
+            .fetch_all(self.conn.deref())
+            .await?;
+
+        Ok(maybe_albums)
     }
 
     pub async fn insert_one(
@@ -44,26 +116,28 @@ impl<'a> AlbumRepo<'a> {
             release_date,
         }: InsertAlbumModel,
     ) -> DbResult<AlbumModel> {
-        let id = cuid2::create_id();
-
-        let album = sqlx::query_as::<_, AlbumModel>(
+        const QUERY: &str = formatcp!(
             r#"
                 INSERT INTO albums
                     (id, created_at, created_by, updated_at, updated_by, album_type, title, release_date)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                RETURNING *
-            "#,
-        )
-        .bind(&id)
-        .bind(created_at)
-        .bind(&created_by)
-        .bind(updated_at)
-        .bind(&updated_by)
-        .bind(&album_type)
-        .bind(&title)
-        .bind(release_date)
-        .fetch_one(self.conn.deref())
-        .await?;
+                RETURNING {ALBUM_SELECTS}, '[]'::jsonb as images
+            "#
+        );
+
+        let id = cuid2::create_id();
+
+        let album = sqlx::query_as::<_, AlbumModel>(QUERY)
+            .bind(&id)
+            .bind(created_at)
+            .bind(&created_by)
+            .bind(updated_at)
+            .bind(&updated_by)
+            .bind(&album_type)
+            .bind(&title)
+            .bind(release_date)
+            .fetch_one(self.conn.deref())
+            .await?;
 
         Ok(album)
     }
@@ -71,7 +145,7 @@ impl<'a> AlbumRepo<'a> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::DateTime;
+    use chrono::{DateTime, Local};
     use tokio;
 
     use super::*;
@@ -84,7 +158,7 @@ mod tests {
 
         let new_album = repo
             .insert_one(InsertAlbumModel {
-                created_at: DateTime::default(),
+                created_at: Local::now().to_utc(),
                 created_by: None,
                 updated_at: None,
                 updated_by: None,
@@ -96,6 +170,9 @@ mod tests {
             .unwrap();
         println!("{:?}", new_album);
 
-        println!("{:?}", repo.get_by_id(&new_album.id).await.unwrap());
+        println!(
+            "{:?}",
+            repo.get_by_id("ar4jn49d9n4wmv8b97vpe3bl").await.unwrap()
+        );
     }
 }

@@ -4,7 +4,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{Pool, Postgres};
 
 /// A wrapper type which dereferences into a [`Pool<Postgres>`]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Connection(Pool<Postgres>);
 
 impl Deref for Connection {

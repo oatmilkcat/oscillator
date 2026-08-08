@@ -4,5 +4,6 @@ CREATE TABLE IF NOT EXISTS artists (
     created_by TEXT REFERENCES users(id),
     updated_at TIMESTAMPTZ,
     updated_by TEXT REFERENCES users(id),
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    description TEXT
 );

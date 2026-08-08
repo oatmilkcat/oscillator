@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+db = { path = "../db" }
+domain = { path = "../domain" }
 argon2 = "0.5.3"
 axum = { version = "0.8.9", features = ["macros", "json"] }
 axum-valid = { version = "0.25.0", features = ["into_json"] }
@@ -19,3 +21,5 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "5.5.0", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "9.0.2", features = ["axum"] }
 validator = { version = "0.20.0", features = ["derive"] }
+chrono = { version = "0.4.45", features = ["serde"] }
+sqlx = { version = "0.9.0", features = ["json"] }

@@ -6,9 +6,9 @@ use regex::Regex;
 use serde::Deserialize;
 use validator::{Validate, ValidationError};
 
-use crate::{ApiResult, errors::ApiError};
+use crate::{ApiResult, auth::extractor::Auth, context::ApiContext, errors::ApiError};
 
-pub fn router() -> Router {
+pub fn router() -> Router<ApiContext> {
     Router::new()
         .route("/authenticate", post(authenticate))
         .route("/register", post(register))
@@ -31,8 +31,11 @@ struct AuthenticateRequest {
     password: String,
 }
 
-async fn authenticate(Valid(_body): Valid<Json<AuthenticateRequest>>) -> ApiResult<&'static str> {
-    Err(ApiError::Unauthorized)
+async fn authenticate(
+    Auth { .. }: Auth,
+    Valid(_body): Valid<Json<AuthenticateRequest>>,
+) -> ApiResult<&'static str> {
+    Err(ApiError::Forbidden)
 }
 
 #[derive(Debug, Deserialize, Validate)]
@@ -51,5 +54,5 @@ struct RegisterRequest {
 }
 
 async fn register(Valid(_body): Valid<Json<RegisterRequest>>) -> ApiResult<&'static str> {
-    Err(ApiError::Unauthorized)
+    Err(ApiError::Forbidden)
 }

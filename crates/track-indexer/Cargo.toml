@@ -1,0 +1,10 @@
+[package]
+name = "track-indexer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+async-stream = "0.3.6"
+async-trait = "0.1.92"
+futures-core = "0.3.34"
+tokio = { version = "1.53.1", features = ["rt", "macros", "rt-multi-thread", "fs"] }

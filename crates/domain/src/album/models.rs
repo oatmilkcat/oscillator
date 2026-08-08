@@ -1,7 +1,8 @@
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
 
-use crate::user::models::UserId;
+use crate::{artist::models::ArtistModel, user::models::UserId};
 
 #[derive(Debug, sqlx::Type)]
 #[sqlx(type_name = "album_type")]
@@ -26,8 +27,8 @@ pub struct AlbumModel {
     pub album_type: AlbumType,
     pub title: String,
     pub release_date: DateTime<Utc>,
-    #[sqlx(default)]
-    pub images: Vec<AlbumImageModel>,
+    pub images: sqlx::types::Json<Vec<AlbumImageModel>>,
+    pub artists: sqlx::types::Json<Vec<ArtistModel>>,
 }
 
 #[derive(Debug)]
@@ -43,14 +44,14 @@ pub struct InsertAlbumModel {
 
 pub type AlbumImageId = String;
 
-#[derive(Debug, FromRow, sqlx::Type)]
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct AlbumImageModel {
     pub id: AlbumImageId,
     pub created_at: DateTime<Utc>,
     pub created_by: Option<UserId>,
     pub updated_at: Option<DateTime<Utc>>,
     pub updated_by: Option<UserId>,
-    pub width: i32,
-    pub height: i32,
-    pub url: Vec<String>,
+    pub width_px: i32,
+    pub height_px: i32,
+    pub url: String,
 }

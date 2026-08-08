@@ -1,5 +1,7 @@
 use axum::Router;
 
-pub fn router() -> Router {
+use crate::context::ApiContext;
+
+pub fn router() -> Router<ApiContext> {
     Router::new()
 }
