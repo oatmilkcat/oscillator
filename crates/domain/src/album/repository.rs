@@ -5,7 +5,11 @@ use const_format::formatcp;
 use db::Connection;
 
 use super::models::AlbumModel;
-use crate::{DbResult, album::models::InsertAlbumModel};
+use crate::{
+    DbResult,
+    album::models::{InsertAlbumModel, UpdateAlbumModel},
+    user::models::UserId,
+};
 
 const ALBUM_SELECTS: &str = r#"
     albums.id,
@@ -55,6 +59,28 @@ pub struct AlbumRepo<'a> {
 impl<'a> AlbumRepo<'a> {
     pub fn new(conn: &'a Connection) -> Self {
         Self { conn }
+    }
+
+    pub async fn get_all(&self) -> DbResult<Vec<AlbumModel>> {
+        const QUERY: &str = formatcp!(
+            r#"
+                SELECT
+                    {ALBUM_SELECTS_WITH_IMAGES},
+                    {ALBUM_ARTISTS_SELECT}
+                FROM albums
+                    {ALBUM_IMAGES_JOIN}
+                    {ALBUM_ARTISTS_JOIN}
+                GROUP BY albums.id
+                ORDER BY albums.created_at DESC
+                LIMIT 50
+            "#
+        );
+
+        let albums = sqlx::query_as::<_, AlbumModel>(QUERY)
+            .fetch_all(self.conn.deref())
+            .await?;
+
+        Ok(albums)
     }
 
     pub async fn get_by_id(&self, id: &str) -> DbResult<Option<AlbumModel>> {
@@ -140,6 +166,51 @@ impl<'a> AlbumRepo<'a> {
             .await?;
 
         Ok(album)
+    }
+
+    pub async fn update_one(
+        &self,
+        id: &str,
+        UpdateAlbumModel {
+            album_type,
+            title,
+            release_date,
+        }: UpdateAlbumModel,
+        user_id: Option<&UserId>,
+    ) -> DbResult<Option<AlbumModel>> {
+        const QUERY: &str = formatcp!(
+            r#"
+                UPDATE albums
+                SET
+                    updated_at = NOW(),
+                    updated_by = $2,
+                    album_type = $3,
+                    title = $4,
+                    release_date = $5
+                WHERE albums.id = $1
+                RETURNING {ALBUM_SELECTS}, '[]'::jsonb AS images, '[]'::jsonb AS artists
+            "#
+        );
+
+        let maybe_album = sqlx::query_as::<_, AlbumModel>(QUERY)
+            .bind(id)
+            .bind(user_id)
+            .bind(&album_type)
+            .bind(&title)
+            .bind(release_date)
+            .fetch_optional(self.conn.deref())
+            .await?;
+
+        Ok(maybe_album)
+    }
+
+    pub async fn delete_one(&self, id: &str) -> DbResult<u64> {
+        let result = sqlx::query("DELETE FROM albums WHERE id = $1")
+            .bind(id)
+            .execute(self.conn.deref())
+            .await?;
+
+        Ok(result.rows_affected())
     }
 }
 

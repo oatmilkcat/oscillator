@@ -9,9 +9,13 @@ domain = { path = "../domain" }
 argon2 = "0.5.3"
 axum = { version = "0.8.9", features = ["macros", "json"] }
 axum-valid = { version = "0.25.0", features = ["into_json"] }
+base64 = "0.22.1"
+hmac = "0.13.0"
 log = "0.4.33"
 regex = "1.13.1"
 serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+sha2 = "0.11.0"
 thiserror = "2.0.18"
 tokio = { version = "1.52.3", features = ["rt", "macros", "rt-multi-thread"] }
 tower = "0.5.3"

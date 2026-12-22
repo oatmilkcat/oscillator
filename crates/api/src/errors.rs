@@ -1,7 +1,9 @@
 use axum::{Json, http::StatusCode, response::IntoResponse};
 use domain::DbError;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use thiserror::Error;
+
+use crate::auth::jwt::JwtError;
 
 #[derive(Debug, Error)]
 pub enum ApiError {
@@ -10,6 +12,9 @@ pub enum ApiError {
 
     #[error("user forbidden from performing this action")]
     Forbidden,
+
+    #[error("entity already exists")]
+    Conflict,
 
     #[error("request path invalid/not found")]
     NotFound,
@@ -28,6 +33,7 @@ impl ApiError {
         match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Conflict => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::EntityNotFound => StatusCode::NOT_FOUND,
             Self::InternalServerError => StatusCode::INTERNAL_SERVER_ERROR,
@@ -38,6 +44,7 @@ impl ApiError {
         match self {
             Self::Unauthorized => "unauthorized",
             Self::Forbidden => "forbidden",
+            Self::Conflict => "entity_already_exists",
             Self::NotFound => "request_path_invalid",
             Self::EntityNotFound => "entity_not_found",
             Self::InternalServerError => "internal_server_error",
@@ -74,7 +81,21 @@ impl IntoResponse for ApiError {
 }
 
 impl From<DbError> for ApiError {
-    fn from(_value: DbError) -> Self {
-        Self::InternalServerError
+    fn from(value: DbError) -> Self {
+        match &value {
+            DbError::SqlError(sqlx::Error::Database(database_error))
+                if database_error.is_unique_violation()
+                    || database_error.is_foreign_key_violation() =>
+            {
+                Self::Conflict
+            }
+            _ => Self::InternalServerError,
+        }
+    }
+}
+
+impl From<JwtError> for ApiError {
+    fn from(_value: JwtError) -> Self {
+        Self::Unauthorized
     }
 }

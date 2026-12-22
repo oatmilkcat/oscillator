@@ -2,6 +2,8 @@ use chrono::{DateTime, Utc};
 use domain::album::models::{AlbumImageModel, AlbumModel, AlbumType as AlbumModelType};
 use serde::{Deserialize, Serialize};
 
+use crate::handlers::artists::models::Artist;
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AlbumType {
@@ -24,6 +26,18 @@ impl From<AlbumModelType> for AlbumType {
     }
 }
 
+impl From<AlbumType> for AlbumModelType {
+    fn from(value: AlbumType) -> Self {
+        match value {
+            AlbumType::Album => AlbumModelType::Album,
+            AlbumType::Single => AlbumModelType::Single,
+            AlbumType::ExtendedPlay => AlbumModelType::ExtendedPlay,
+            AlbumType::Compilation => AlbumModelType::Compilation,
+            AlbumType::Other => AlbumModelType::Other,
+        }
+    }
+}
+
 pub type AlbumId = String;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,7 +56,7 @@ pub struct Album {
 pub struct FullAlbum {
     #[serde(flatten)]
     pub album: Album,
-    pub artists: Vec<()>,
+    pub artists: Vec<Artist>,
     pub images: Vec<AlbumImage>,
 }
 
@@ -64,6 +78,7 @@ impl From<AlbumModel> for Album {
 impl From<AlbumModel> for FullAlbum {
     fn from(value: AlbumModel) -> Self {
         let sqlx::types::Json(images) = value.images;
+        let sqlx::types::Json(artists) = value.artists;
 
         Self {
             album: Album {
@@ -76,7 +91,7 @@ impl From<AlbumModel> for FullAlbum {
                 title: value.title,
                 release_date: value.release_date,
             },
-            artists: vec![],
+            artists: artists.into_iter().map(Artist::from).collect(),
             images: images.into_iter().map(AlbumImage::from).collect(),
         }
     }
@@ -93,8 +108,8 @@ impl From<AlbumImageModel> for AlbumImage {
     fn from(value: AlbumImageModel) -> Self {
         Self {
             url: value.url,
-            width_px: value.width_px.min(0) as u32,
-            height_px: value.height_px.min(0) as u32,
+            width_px: value.width_px.max(0) as u32,
+            height_px: value.height_px.max(0) as u32,
         }
     }
 }

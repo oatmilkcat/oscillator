@@ -29,6 +29,12 @@ pub struct InsertArtistModel {
     pub description: Option<String>,
 }
 
+#[derive(Debug)]
+pub struct UpdateArtistModel {
+    pub name: String,
+    pub description: Option<String>,
+}
+
 pub type ArtistImageId = String;
 
 #[derive(Debug, Clone, FromRow, sqlx::Type, Serialize, Deserialize)]
@@ -38,7 +44,7 @@ pub struct ArtistImageModel {
     pub created_by: Option<UserId>,
     pub updated_at: Option<DateTime<Utc>>,
     pub updated_by: Option<UserId>,
-    pub width: i32,
-    pub height: i32,
-    pub url: Vec<String>,
+    pub width_px: i32,
+    pub height_px: i32,
+    pub url: String,
 }

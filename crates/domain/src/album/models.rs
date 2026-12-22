@@ -42,6 +42,13 @@ pub struct InsertAlbumModel {
     pub release_date: DateTime<Utc>,
 }
 
+#[derive(Debug)]
+pub struct UpdateAlbumModel {
+    pub album_type: AlbumType,
+    pub title: String,
+    pub release_date: DateTime<Utc>,
+}
+
 pub type AlbumImageId = String;
 
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
