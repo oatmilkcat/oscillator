@@ -22,7 +22,7 @@ impl JobStatus {
     }
 }
 
-#[derive(Debug, FromRow)]
+#[derive(Debug, Clone, FromRow)]
 pub struct JobModel {
     pub id: JobId,
     pub kind: String,

@@ -1,6 +1,13 @@
-use common::{Config, logging};
+mod executor;
+mod runtime;
 
-fn main() {
+use std::sync::Arc;
+
+use common::{Config, logging};
+use runtime::WorkerRuntime;
+
+#[tokio::main]
+async fn main() {
     logging::init_tracing("workers=trace");
 
     let config = match Config::from_env() {
@@ -14,10 +21,21 @@ fn main() {
     tracing::info!(
         library_dir = %config.library_dir.display(),
         bucket = %config.s3.bucket,
-        keep_local_after_upload = config.keep_local_after_upload,
         "configuration loaded"
     );
 
-    // CAT-13 builds the claim loop, per-kind executors, and graceful shutdown
-    // on top of this configuration.
+    let conn = Arc::new(db::connection::get_connection(&config.database_url).await);
+
+    let worker_id = format!("workers-{}", std::process::id());
+    tracing::info!(%worker_id, "starting worker runtime");
+
+    let runtime = WorkerRuntime::new(
+        conn,
+        config.database_url.clone(),
+        executor::ExecutorRegistry::with_defaults(),
+        worker_id,
+        &config,
+    );
+
+    runtime.run().await;
 }

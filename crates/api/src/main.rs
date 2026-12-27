@@ -23,8 +23,6 @@ async fn main() {
         jwt_secret: config.jwt_secret,
     };
 
-    db::run_migrations(&state.db).await.unwrap();
-
     let app = Router::<ApiContext>::new()
         .nest("/auth", handlers::auth::router())
         .nest("/users", handlers::users::router())

@@ -106,6 +106,28 @@ impl<'a> JobRepo<'a> {
     /// same row) ordered by `priority DESC, created_at`, and finally marked `running`.
     /// Each claim increments `attempts`.
     pub async fn claim(&self, batch: i64, worker_id: &str) -> DbResult<Vec<JobModel>> {
+        self.claim_inner(None, batch, worker_id).await
+    }
+
+    /// Like [`claim`](Self::claim), but restricted to jobs of a single `kind`.
+    ///
+    /// The workers runtime claims per kind so each stage can be limited by its own
+    /// concurrency budget without ever holding a lease it cannot dispatch yet.
+    pub async fn claim_kind(
+        &self,
+        kind: &str,
+        batch: i64,
+        worker_id: &str,
+    ) -> DbResult<Vec<JobModel>> {
+        self.claim_inner(Some(kind), batch, worker_id).await
+    }
+
+    async fn claim_inner(
+        &self,
+        kind: Option<&str>,
+        batch: i64,
+        worker_id: &str,
+    ) -> DbResult<Vec<JobModel>> {
         let mut tx = self.conn.begin().await?;
 
         const SWEEP_QUERY: &str = formatcp!(
@@ -122,20 +144,42 @@ impl<'a> JobRepo<'a> {
 
         sqlx::query(SWEEP_QUERY).execute(&mut *tx).await?;
 
-        const SELECT_QUERY: &str = r#"
-            SELECT id
-            FROM jobs
-            WHERE status = 'pending'
-              AND run_after <= NOW()
-            ORDER BY priority DESC, created_at
-            LIMIT $1
-            FOR UPDATE SKIP LOCKED
-        "#;
+        let ids: Vec<JobId> = match kind {
+            Some(kind) => {
+                const SELECT_KIND_QUERY: &str = r#"
+                    SELECT id
+                    FROM jobs
+                    WHERE status = 'pending'
+                      AND kind = $2
+                      AND run_after <= NOW()
+                    ORDER BY priority DESC, created_at
+                    LIMIT $1
+                    FOR UPDATE SKIP LOCKED
+                "#;
 
-        let ids: Vec<JobId> = sqlx::query_scalar(SELECT_QUERY)
-            .bind(batch)
-            .fetch_all(&mut *tx)
-            .await?;
+                sqlx::query_scalar(SELECT_KIND_QUERY)
+                    .bind(batch)
+                    .bind(kind)
+                    .fetch_all(&mut *tx)
+                    .await?
+            }
+            None => {
+                const SELECT_QUERY: &str = r#"
+                    SELECT id
+                    FROM jobs
+                    WHERE status = 'pending'
+                      AND run_after <= NOW()
+                    ORDER BY priority DESC, created_at
+                    LIMIT $1
+                    FOR UPDATE SKIP LOCKED
+                "#;
+
+                sqlx::query_scalar(SELECT_QUERY)
+                    .bind(batch)
+                    .fetch_all(&mut *tx)
+                    .await?
+            }
+        };
 
         if ids.is_empty() {
             tx.commit().await?;
@@ -368,6 +412,51 @@ mod tests {
             enqueued.len(),
             "every job should be claimed exactly once"
         );
+    }
+
+    #[tokio::test]
+    async fn test_claim_kind_only_claims_that_kind() {
+        let _guard = TEST_LOCK.lock().await;
+        let conn = setup().await;
+        let repo = JobRepo::new(&conn);
+
+        for kind in ["alpha", "beta"] {
+            for _ in 0..2 {
+                repo.enqueue(InsertJobModel {
+                    kind: kind.to_string(),
+                    ref_id: cuid2::create_id(),
+                    payload: serde_json::json!({}),
+                    priority: 0,
+                    max_attempts: 3,
+                    run_after: None,
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            }
+        }
+
+        let alpha = repo.claim_kind("alpha", 10, "worker-1").await.unwrap();
+        assert_eq!(alpha.len(), 2);
+        assert!(alpha.iter().all(|job| job.kind == "alpha"));
+        assert!(alpha.iter().all(|job| job.status == "running"));
+
+        // The beta jobs are untouched and still claimable.
+        let beta = repo.claim_kind("beta", 10, "worker-1").await.unwrap();
+        assert_eq!(beta.len(), 2);
+        assert!(beta.iter().all(|job| job.kind == "beta"));
+
+        // Both kinds are now exhausted.
+        assert!(repo
+            .claim_kind("alpha", 10, "worker-1")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(repo
+            .claim_kind("beta", 10, "worker-1")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
