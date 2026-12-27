@@ -54,6 +54,7 @@ dependencies = [
  "axum-valid",
  "base64",
  "chrono",
+ "common",
  "db",
  "domain",
  "hmac",
@@ -350,6 +351,10 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 [[package]]
 name = "common"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "compact_str"
@@ -627,6 +632,7 @@ dependencies = [
  "query_utils",
  "rand_core 0.6.4",
  "serde",
+ "serde_json",
  "sha2 0.11.0",
  "sqlx",
  "thiserror",
@@ -2734,6 +2740,10 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "workers"
 version = "0.1.0"
+dependencies = [
+ "common",
+ "tracing",
+]
 
 [[package]]
 name = "writeable"

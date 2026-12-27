@@ -3,6 +3,7 @@ use thiserror::Error;
 pub mod album;
 pub mod artist;
 pub mod auth;
+pub mod job;
 pub mod refresh_token;
 pub mod track;
 pub mod user;

@@ -1,24 +1,26 @@
 use axum::Router;
 use tower_http::trace::TraceLayer;
-use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 use api::{ApiResult, context::ApiContext, docs::ApiDoc, errors::ApiError, handlers};
+use common::{Config, logging};
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env()
-                .or_else(|_| EnvFilter::try_new("api=trace,tower_http=trace"))
-                .unwrap(),
-        )
-        .init();
+    logging::init_tracing("api=trace,tower_http=trace");
+
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(err) => {
+            tracing::error!(%err, "failed to load configuration");
+            std::process::exit(1);
+        }
+    };
 
     let state = ApiContext {
-        db: db::connection::get_connection(&std::env::var("DATABASE_URL").unwrap()).await,
-        jwt_secret: std::env::var("JWT_SECRET").unwrap(),
+        db: db::connection::get_connection(&config.database_url).await,
+        jwt_secret: config.jwt_secret,
     };
 
     db::run_migrations(&state.db).await.unwrap();
