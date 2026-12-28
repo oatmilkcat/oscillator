@@ -1,3 +1,3 @@
 [workspace]
 resolver = "3"
-members = [ "crates/common", "crates/domain", "crates/db", "crates/api", "crates/workers" , "crates/query_utils", "crates/track-indexer"]
+members = [ "crates/common", "crates/domain", "crates/db", "crates/api", "crates/workers" , "crates/query_utils", "crates/track-indexer", "crates/cli"]
