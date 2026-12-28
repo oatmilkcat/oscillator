@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+common = { path = "../common" }
+db = { path = "../db" }
+domain = { path = "../domain" }
+sqlx = { version = "0.9.0", features = ["runtime-tokio", "tls-native-tls", "postgres"] }
+tokio = { version = "1.52.3", features = ["rt", "macros", "rt-multi-thread", "sync", "signal", "time"] }
+tracing = "0.1.44"
