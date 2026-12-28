@@ -10,7 +10,7 @@ pub mod user;
 
 #[derive(Debug, Error)]
 pub enum DbError {
-    #[error("sql error")]
+    #[error("sql error: {0}")]
     SqlError(#[from] sqlx::Error),
 
     #[error("password hash error: {0}")]

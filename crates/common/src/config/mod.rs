@@ -69,6 +69,15 @@ impl Config {
     }
 }
 
+/// Loads just the database URL from the environment.
+///
+/// For tools that only need database access — like the ops CLI — which should
+/// not require the full application configuration.
+pub fn database_url() -> Result<String, ConfigError> {
+    let lookup = |key: &str| std::env::var(key).ok();
+    require(&lookup, "DATABASE_URL")
+}
+
 /// Concurrency limits for the pipeline stages, one per job kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkerConcurrency {
