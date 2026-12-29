@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: oatmilkcat/oscillator
+
+jobs:
+  checks:
+    name: Lint & test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v16
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@v10
+
+      - name: cargo fmt
+        run: nix develop --command cargo fmt --all --check
+
+      - name: cargo clippy
+        run: nix develop --command cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Apply migrations
+        run: nix develop --command cargo run -p cli -- migrate
+
+      - name: cargo test
+        run: nix develop --command cargo test --workspace
+
+  images:
+    name: Build & push images
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@v16
+
+      - name: Cache Nix store
+        uses: DeterminateSystems/magic-nix-cache-action@v10
+
+      - name: Build docker images
+        run: |
+          nix build .#oscillator-api-image --out-link "$RUNNER_TEMP/api-image" --print-build-logs
+          nix build .#oscillator-workers-image --out-link "$RUNNER_TEMP/workers-image" --print-build-logs
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install crane
+        run: |
+          curl -sSL https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_Linux_x86_64.tar.gz \
+            | tar -xzf - crane
+          sudo install -m 755 crane /usr/local/bin/crane
+
+      - name: Push api image
+        run: |
+          crane push "$RUNNER_TEMP/api-image" ghcr.io/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }}
+          crane tag ghcr.io/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }} latest
+
+      - name: Push workers image
+        run: |
+          crane push "$RUNNER_TEMP/workers-image" ghcr.io/${{ env.IMAGE_PREFIX }}/workers:${{ github.sha }}
+          crane tag ghcr.io/${{ env.IMAGE_PREFIX }}/workers:${{ github.sha }} latest
